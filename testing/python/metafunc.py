@@ -2637,27 +2637,35 @@ class TestParametrizedExceptionTracebackLeak:
                 pass
 
             PRE_CAUSE = ValueError("original cause")
+            PRE_CONTEXT = KeyError("original context")
+            PRE_CONTEXT.__cause__ = PRE_CAUSE
             SUB_ERR = RuntimeError("grouped child")
+            SUB_ERR.__context__ = PRE_CONTEXT
             GROUP_ERR = ExceptionGroup("group", [SUB_ERR])
             GROUP_ERR.__cause__ = PRE_CAUSE
             marker_ref = None
 
-            @pytest.mark.parametrize("err", [GROUP_ERR])
-            def test_raise_prechained(err):
+            @pytest.mark.parametrize(("err", "label"), [(GROUP_ERR, "case1")])
+            def test_raise_prechained(err, label):
                 global marker_ref
                 local_obj = Marker()
                 marker_ref = weakref.ref(local_obj)
+                assert label == "case1"
                 with pytest.raises(ExceptionGroup):
                     raise err
 
-            def test_restored_state():
+            @pytest.mark.parametrize("_unused", ["ok"])
+            def test_restored_state(_unused):
                 gc.collect()
                 assert marker_ref is not None
                 assert marker_ref() is None
                 assert GROUP_ERR.__cause__ is PRE_CAUSE
                 assert GROUP_ERR.__traceback__ is None
-                assert PRE_CAUSE.__traceback__ is None
+                assert SUB_ERR.__context__ is PRE_CONTEXT
                 assert SUB_ERR.__traceback__ is None
+                assert PRE_CONTEXT.__cause__ is PRE_CAUSE
+                assert PRE_CONTEXT.__traceback__ is None
+                assert PRE_CAUSE.__traceback__ is None
             """
         )
         reprec = pytester.inline_run()
